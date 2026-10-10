@@ -1,5 +1,18 @@
 [
   {
+    "date": "2026-10-10",
+    "items": [
+      "ツクール MZ のセーブに対応。ブラウザで動く MZ のセーブ（ブラウザ内のデータベース）を、PC 版と同じ形（save フォルダの file1.rmmzsave など）でファイル画面に表示し、保存・置き換え・削除・追加ができます。PC の .rmmzsave をそのまま入れれば使えます。「全部ダウンロード」にも入ります",
+      "追加したゲームに最初から入っている save/*.rmmzsave（PC で遊んだフォルダ）を、最初の起動前に読み込むように（1 回だけ）",
+      "MZ のセーブの保存先をゲームごとに分離。同じゲームIDの別ゲームと混ざらず、ゲームを削除するとセーブも消えます。以前の共有の保存先にあったセーブは、最初の起動時に引き継ぎます"
+    ],
+    "items_en": [
+      "RPG Maker MZ saves are supported. Saves of MZ games running in the browser (stored in a browser database) appear in the Files screen in the PC layout (save folder, file1.rmmzsave, ...): save, replace, delete or add. A .rmmzsave copied from a PC works as is, and Download all includes them",
+      "save/*.rmmzsave files bundled with an added game (a folder played on PC) are loaded before the first start (once)",
+      "MZ saves are now stored per game, so games with the same game ID no longer mix and deleting a game deletes its saves. Saves from the old shared storage are carried over on the first start"
+    ]
+  },
+  {
     "date": "2026-10-03",
     "items": [
       "画面上のキーを、ゲーム画面に半透明で重ねる表示に（既定）。ゲーム画面を最大にし、十字キーは左下・他のキーは右下に置きます。キーのない場所のタッチはゲームに届きます。編集の「表示」で、従来の「下に並べる」表示にも戻せます",

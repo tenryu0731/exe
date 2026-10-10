@@ -165,7 +165,7 @@ async function removeHtml5(id) {
 // （同じゲームを追加し直しても別の ID になるので引き継がれない）
 async function removeSaves(id) {
   const key = "app/" + encodeURIComponent(id + ".zip");
-  for (const name of ["/root/" + key, "/d_drive/" + key]) {
+  for (const name of ["/root/" + key, "/d_drive/" + key, "exe:" + id]) { // 最後はツクール MZ のセーブ（localforage）
     try {
       await new Promise((resolve) => {
         const r = indexedDB.deleteDatabase(name);
@@ -176,6 +176,7 @@ async function removeSaves(id) {
   try {
     const ns = saveNs(id);
     for (const k of Object.keys(localStorage)) if (k.startsWith(ns)) localStorage.removeItem(k);
+    localStorage.removeItem("exe-seeded:" + id);
     localStorage.removeItem("exe-vkeys:" + id);
     localStorage.removeItem("exe-vkeys:dos:" + id);
   } catch (e) {}

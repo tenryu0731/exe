@@ -22,7 +22,7 @@
     confirmAdd: "{n} 個のファイルをこのフォルダに追加します（同名のファイルは上書きされます）。",
     done: "完了しました。次回の起動から反映されます。", failed: "失敗しました: {msg}",
     note: "変更はブラウザ内に保存されます。追加したゲームの元ファイルは変更されません。",
-    noteHtml5: "変更はそのまま反映され、元に戻せません。ツクール MV のセーブ（.rpgsave）は、PC 版と同じく save フォルダに置くと使われます。",
+    noteHtml5: "変更はそのまま反映され、元に戻せません。ツクール MV・MZ のセーブ（.rpgsave・.rmmzsave）は、PC 版と同じく save フォルダに置くと使われます。",
     more: "操作", open: "開く", replaceDir: "フォルダを選んで置き換え", replaceZip: "ZIP を選んで置き換え", removeDir: "フォルダを削除", revertDir: "フォルダの変更を取り消す",
     confirmReplaceDir: "「{name}」の中身を、選んだ {n} 個のファイルで置き換えますか？\n選んだ中にないファイルは削除されます。",
     confirmRemoveDir: "「{name}」と中のファイルを削除しますか？（元に戻せません）",
@@ -42,7 +42,7 @@
     confirmAdd: "Add {n} files to this folder (files with the same name are overwritten)?",
     done: "Done. Takes effect on the next run.", failed: "Failed: {msg}",
     note: "Changes are stored in the browser. The original game files are not modified.",
-    noteHtml5: "Changes apply directly and cannot be undone. RPG Maker MV saves (.rpgsave) are used when placed in the save folder, as on PC.",
+    noteHtml5: "Changes apply directly and cannot be undone. RPG Maker MV/MZ saves (.rpgsave, .rmmzsave) are used when placed in the save folder, as on PC.",
     more: "Actions", open: "Open", replaceDir: "Replace with a folder", replaceZip: "Replace with a ZIP", removeDir: "Delete folder", revertDir: "Undo changes in folder",
     confirmReplaceDir: "Replace the contents of \"{name}\" with the {n} chosen files?\nFiles not in your selection are deleted.",
     confirmRemoveDir: "Delete \"{name}\" and its files? (This cannot be undone.)",
@@ -162,7 +162,11 @@
   }
 
   // ---------- ブラウザで直接動くゲーム（RPGツクールMV/MZ など） ----------
-  // ファイルは Cache Storage の play/<id>/<パス>（一覧は .exe-index.json）、セーブは localStorage の "exe:<id>:<キー>"。
+  // ファイルは Cache Storage の play/<id>/<パス>（一覧は .exe-index.json）。
+  // セーブ：MV は localStorage の "exe:<id>:<キー>"。MZ はブラウザ内のデータベース（IndexedDB、localforage 形式）の
+  //   データベース名 "exe:<id>"（sw.js が localforage の保存先をゲームごとに分ける）、ストア keyvaluepairs、
+  //   キー "rmmzsave.<ゲームID>.<file1 など>"、値は pako で圧縮したデータを 1 文字 1 バイトの文字列にしたもの。
+  //   PC 版の .rmmzsave ファイルは、その文字列を UTF-8 で書いたもの（MZ の fs.writeFileSync / readFileSync と同じ）。
   // ブラウザで動く MV は save/*.rpgsave を読まずに localStorage を使うので、PC 版と同じ場所（ゲームのフォルダの save/）に
   // localStorage のセーブを見せ、そこへの書き込みは localStorage に入れる
   const MIME = {
@@ -194,6 +198,80 @@
     const saveKeyOf = (rel) => { const m = /^save\/([^/]+)$/i.exec(rel); return m ? nameToKey(m[1]) : null; };
     const isRpgSave = (rel) => /^save\/(file\d+|global|config)\.rpgsave$/i.test(rel);
     const cache = () => caches.open(cacheName);
+    // ---- MZ のセーブ（IndexedDB） ----
+    const dbName = "exe:" + g.id;
+    const STORE_NAME = "keyvaluepairs";
+    const isMzSave = (rel) => /^save\/(file\d+|global|config)\.rmmzsave$/i.test(rel);
+    const idbReq = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const idbExists = async (name) => {
+      if (!indexedDB.databases) return true; // 調べられなければ、あるものとして開く
+      return (await indexedDB.databases()).some((d) => d.name === name);
+    };
+    // 既にあるデータベースはバージョン指定なしで開く。無ければ localforage と同じ形（バージョン 1、ストア keyvaluepairs）で作る
+    async function idbOpen(name, create) {
+      if (!(await idbExists(name))) {
+        if (!create) return null;
+        return new Promise((resolve, reject) => {
+          const r = indexedDB.open(name, 1);
+          r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains(STORE_NAME)) r.result.createObjectStore(STORE_NAME); };
+          r.onsuccess = () => resolve(r.result);
+          r.onerror = () => reject(r.error);
+        });
+      }
+      const db = await new Promise((resolve, reject) => { const r = indexedDB.open(name); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+      if (!db.objectStoreNames.contains(STORE_NAME)) { db.close(); return null; }
+      return db;
+    }
+    const idbAll = async (name) => { // [{ key, value }]
+      const db = await idbOpen(name, false);
+      if (!db) return [];
+      try {
+        const st = db.transaction(STORE_NAME).objectStore(STORE_NAME);
+        const keys = await idbReq(st.getAllKeys());
+        const out = [];
+        for (const key of keys) if (typeof key === "string" && key.startsWith("rmmzsave.")) out.push({ key, value: await idbReq(st.get(key)) });
+        return out;
+      } finally { db.close(); }
+    };
+    const idbPut = async (name, key, value) => {
+      const db = await idbOpen(name, true);
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(value, key);
+        await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
+      } finally { db.close(); }
+    };
+    const idbDel = async (name, key) => {
+      const db = await idbOpen(name, false);
+      if (!db) return;
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(key);
+        await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
+      } finally { db.close(); }
+    };
+    // 値（バイナリ文字列）⇔ .rmmzsave ファイルの中身（UTF-8）
+    const valueToBytes = (v) => new TextEncoder().encode(typeof v === "string" ? v : "");
+    const bytesToValue = (b) => new TextDecoder().decode(b);
+    // ゲームのデータベースのキーの ゲームID（System.json の advanced.gameId）
+    let gameIdMemo = null;
+    async function gameId() {
+      if (gameIdMemo !== null) return gameIdMemo;
+      const c = await cache();
+      const rel = (await readIndex(c))["data/system.json"];
+      const res = rel && (await c.match(url(rel)));
+      let id = null;
+      try { id = res ? JSON.parse(await res.text()).advanced.gameId : null; } catch (e) {}
+      if (id === null || id === undefined) { // 読めなければ、既にあるセーブのキーから
+        const ex = (await idbAll(dbName)).map((x) => /^rmmzsave\.(.+)\.[^.]+$/.exec(x.key)).find((m) => m && m[1] !== "test");
+        id = ex ? ex[1] : 0;
+      }
+      return (gameIdMemo = id);
+    }
+    const mzKeyFor = async (saveName) => "rmmzsave." + (await gameId()) + "." + saveName;
+    const mzSaveName = (key) => key.slice(key.lastIndexOf(".") + 1); // "rmmzsave.<id>.file1" → "file1"
+    let isMz = null;
+    const detectMz = async () => (isMz !== null ? isMz : (isMz = !!(await readIndex(await cache()))["js/rmmz_core.js"]));
     const readIndex = async (c) => { const r = await c.match(indexUrl); return r ? r.json() : {}; };
     const writeIndex = async (c, idx) => {
       await c.put(indexUrl, new Response(JSON.stringify(idx), { headers: { "Content-Type": "application/json" } }));
@@ -201,14 +279,35 @@
       const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
       if (sw) sw.postMessage({ type: "html5-index-changed", id: g.id });
     };
-    // ゲームに最初から入っていた save/*.rpgsave（PC で遊んだフォルダを追加した場合など）を、まだ無ければ localStorage へ
+    // ゲームに最初から入っていた save/*.rpgsave・*.rmmzsave（PC で遊んだフォルダを追加した場合など）を、
+    // まだ無ければゲームが使う保存先へ。1 回だけ行う（削除したセーブが戻らないように）
     async function seedSaves() {
+      const flag = "exe-seeded:" + g.id;
+      let done = false;
+      try { done = localStorage.getItem(flag) === "1"; } catch (e) {}
       const c = await cache();
-      for (const rel of Object.values(await readIndex(c))) {
-        const key = isRpgSave(rel) && nameToKey(rel.slice(5));
-        if (!key || localStorage.getItem(ns + key) !== null) continue;
-        const res = await c.match(url(rel));
-        if (res) localStorage.setItem(ns + key, (await res.text()).trim());
+      const mz = await detectMz();
+      if (!done) {
+        const existing = mz ? new Set((await idbAll(dbName)).map((x) => x.key)) : null;
+        for (const rel of Object.values(await readIndex(c))) {
+          if (mz ? !isMzSave(rel) : !isRpgSave(rel)) continue;
+          const res = await c.match(url(rel));
+          if (!res) continue;
+          if (mz) {
+            const key = await mzKeyFor(rel.slice(5, rel.lastIndexOf(".")));
+            if (!existing.has(key)) await idbPut(dbName, key, bytesToValue(new Uint8Array(await res.arrayBuffer())));
+          } else {
+            const key = nameToKey(rel.slice(5));
+            if (key && localStorage.getItem(ns + key) === null) localStorage.setItem(ns + key, (await res.text()).trim());
+          }
+        }
+        // 以前は全ゲームが 1 つの共有データベース（localforage）に保存していた。同じゲームID のセーブをこのゲームのデータベースへ移す
+        if (mz) {
+          const prefix = "rmmzsave." + (await gameId()) + ".";
+          const mine = new Set((await idbAll(dbName)).map((x) => x.key));
+          for (const x of await idbAll("localforage")) if (x.key.startsWith(prefix) && !mine.has(x.key)) await idbPut(dbName, x.key, x.value);
+        }
+        try { localStorage.setItem(flag, "1"); } catch (e) {}
       }
     }
     return {
@@ -218,15 +317,24 @@
       tracksChanges: false,
       // 「全部ダウンロード」：セーブも PC 版と同じ save/ に入る
       allPath: (name) => split(name).rest,
-      zipItem: async (it, name) => (it.key !== undefined
+      zipItem: async (it, name) => (it.idbKey !== undefined
+        ? { name, bytes: valueToBytes((await idbAll(dbName)).find((x) => x.key === it.idbKey)?.value) }
+        : it.key !== undefined
         ? { name, bytes: new TextEncoder().encode(localStorage.getItem(ns + it.key) || "") }
         : { name, get: async () => { const r = await (await cache()).match(url(it.rel)); if (!r) throw new Error("not found: " + it.rel); return r.blob(); } }),
       async load() {
         await seedSaves();
         const items = new Map();
         for (const rel of Object.values(await readIndex(await cache()))) {
-          if (isRpgSave(rel)) continue; // ゲームが使うのは localStorage 側
+          if (isRpgSave(rel) || isMzSave(rel)) continue; // ゲームが使うのは localStorage・IndexedDB 側
           items.set("game/" + rel, { name: "game/" + rel, size: null, state: "orig", rel });
+        }
+        if (await detectMz()) {
+          for (const x of await idbAll(dbName)) {
+            if (x.key === "rmmzsave.test") continue;
+            const name = "game/save/" + mzSaveName(x.key) + ".rmmzsave";
+            items.set(name, { name, size: valueToBytes(x.value).length, state: "orig", idbKey: x.key });
+          }
         }
         for (const k of Object.keys(localStorage)) {
           if (!k.startsWith(ns)) continue;
@@ -243,6 +351,7 @@
         return len ? Number(len) : (await r.blob()).size;
       },
       async read(it) {
+        if (it.idbKey !== undefined) return valueToBytes((await idbAll(dbName)).find((x) => x.key === it.idbKey)?.value);
         if (it.key !== undefined) return new TextEncoder().encode(localStorage.getItem(ns + it.key) || "");
         const r = await (await cache()).match(url(it.rel));
         if (!r) throw new Error("not found");
@@ -250,8 +359,11 @@
       },
       async write(list) {
         const files = [];
+        const mz = await detectMz();
         for (const x of list) {
-          const key = saveKeyOf(split(x.name).rest);
+          const rel = split(x.name).rest;
+          if (mz && isMzSave(rel)) { await idbPut(dbName, await mzKeyFor(rel.slice(5, rel.lastIndexOf("."))), bytesToValue(x.bytes)); continue; }
+          const key = mz ? null : saveKeyOf(rel);
           if (key) localStorage.setItem(ns + key, new TextDecoder().decode(x.bytes).trim());
           else files.push(x);
         }
@@ -274,6 +386,7 @@
       canRevert: () => false,
       canRemove: () => true,
       async remove(it) {
+        if (it.idbKey !== undefined) { await idbDel(dbName, it.idbKey); return; }
         if (it.key !== undefined) { localStorage.removeItem(ns + it.key); return; }
         const c = await cache();
         await c.delete(url(it.rel));

@@ -204,6 +204,9 @@ function injectIntoIndex(html, id) {
     "s.setItem=function(k,v){return t.call(this,p+k,v)};" +
     "s.removeItem=function(k){return r.call(this,p+k)};" +
     // ランチャー側の設定（画面上のキーの並びなど）は名前空間の外に読み書きする
+    // ツクール MZ は localforage（IndexedDB）にセーブする。全ゲームで 1 つの保存先を共有しないよう、ゲームごとに分ける
+    "(function(){var n=" + ns + ".slice(0,-1);Object.defineProperty(window,'localforage',{configurable:true,enumerable:true,get:function(){return undefined},set:function(v){" +
+    "Object.defineProperty(window,'localforage',{value:v,writable:true,configurable:true,enumerable:true});try{v.config({name:n})}catch(e){}}});})();" +
     "window.__exeStorage={get:function(k){return g.call(localStorage,k)},set:function(k,v){return t.call(localStorage,k,v)}};" +
     // ツクール MV/MZ はブラウザで動くとき、セーブに記録されたタイトルが今のゲームのタイトルと完全に一致しないと
     // そのセーブを無いものとして扱う（PC 版はこの確認をしない）。PC から移したセーブや、タイトルが変わった版でも
