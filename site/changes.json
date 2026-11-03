@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-11-03",
+    "items": [
+      "大きなゲーム（1GB 前後）で、読み込み中に ZIP と同じ大きさのメモリを二重に使い、ブラウザがメモリ不足で落ちることがあったのを軽減（読み込みをメモリ 1 回分で行うエンジンに更新）。これで足りない端末では、ゲームを小さくする必要があります"
+    ],
+    "items_en": [
+      "Reduced memory use while loading very large games (around 1 GB): the ZIP is now read into a single pre-sized buffer instead of being held twice, which could make the browser run out of memory (engine updated). On devices that still do not have enough memory, the game needs to be made smaller"
+    ]
+  },
+  {
     "date": "2026-10-10",
     "items": [
       "ツクール MZ のセーブに対応。ブラウザで動く MZ のセーブ（ブラウザ内のデータベース）を、PC 版と同じ形（save フォルダの file1.rmmzsave など）でファイル画面に表示し、保存・置き換え・削除・追加ができます。PC の .rmmzsave をそのまま入れれば使えます。「全部ダウンロード」にも入ります",
