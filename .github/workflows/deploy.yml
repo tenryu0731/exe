@@ -63,7 +63,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p fs-download
-          curl -fSL --connect-timeout 30 --max-time 600 --retry 5 --retry-all-errors --retry-delay 10 -o fs-download/boxedwine.zip "$FS_URL"
+          if ! curl -fSL --connect-timeout 30 --max-time 600 --retry 5 --retry-all-errors --retry-delay 10 -o fs-download/boxedwine.zip "$FS_URL"; then
+            # 配布元から消えた・つながらないとき：以前に加工して fs-mirror ブランチに置いた同じ内容（分割）を使う
+            echo "::warning::upstream filesystem unavailable ($FS_URL); using the fs-mirror branch"
+            rm -f fs-download/boxedwine.zip
+            mirror="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/fs-mirror"
+            for i in 000 001 002 003 004 005 006 007 008 009; do
+              curl -fSL --connect-timeout 30 --max-time 600 --retry 5 --retry-all-errors --retry-delay 10 -o "fs-download/part.$i" "$mirror/boxedwine.zip.$i" || break
+            done
+            find fs-download -name 'part.*' -size 0 -delete
+            cat fs-download/part.* > fs-download/boxedwine.zip
+            rm -f fs-download/part.*
+            expected="$(curl -fsSL --retry 5 "$mirror/SHA256" | cut -d' ' -f1)"
+            echo "$expected  fs-download/boxedwine.zip" | sha256sum -c -
+            echo "FS_PREPARED=1" >> "$GITHUB_ENV" # ミラーは加工済み（prepare-filesystem.py 適用後）
+          fi
           python3 - <<'EOF'
           import hashlib, os, sys, zipfile
           path = "fs-download/boxedwine.zip"
@@ -89,8 +103,10 @@ jobs:
         run: |
           set -euo pipefail
           # .update-timestamp を UTC 解釈に合わせる（ファイルの削減は行わず完全版を配信。削減する場合は --prune）
-          python3 scripts/prepare-filesystem.py fs-download/boxedwine.zip fs-download/fixed.zip
-          mv fs-download/fixed.zip fs-download/boxedwine.zip
+          if [ "${FS_PREPARED:-}" != 1 ]; then
+            python3 scripts/prepare-filesystem.py fs-download/boxedwine.zip fs-download/fixed.zip
+            mv fs-download/fixed.zip fs-download/boxedwine.zip
+          fi
           # 日本語環境（ja_JP ロケールと、MS ゴシック等の名前で引ける Kosugi フォント）を追加
           pip install -q fonttools==4.66.1
           curl -fsSL --retry 5 -o fs-download/Kosugi-Regular.ttf "https://raw.githubusercontent.com/google/fonts/$GOOGLE_FONTS_COMMIT/apache/kosugi/Kosugi-Regular.ttf"
