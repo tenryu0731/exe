@@ -295,7 +295,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(event.request, ENGINE64_CACHE).then(withIsolation));
     return;
   }
-  event.respondWith(fetch(event.request).then(withIsolation));
+  // サイト本体（html・js・json など）は、更新したらすぐ見えるよう毎回サーバーに更新の有無を確認する（変わっていなければ 304 で軽い）。
+  // エンジン・Wine ファイルシステム・外部ライブラリは大きく滅多に変わらないので、ブラウザの保存分をそのまま使う
+  const fresh = !/^(engine|fs|vendor)\//.test(rel);
+  event.respondWith(fetch(event.request, fresh ? { cache: "no-cache" } : undefined).then(withIsolation));
 });
 
 // ランチャーの「事前ダウンロード」：最後まで読み切ってキャッシュさせ、進み具合を返す

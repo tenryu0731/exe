@@ -2,10 +2,12 @@
   {
     "date": "2026-11-29",
     "items": [
-      "ツクール MV/MZ のゲームで、起動方法（ブラウザで直接 / Wine）を選べるように。Wine にするときは元の ZIP かフォルダを選び直します（ブラウザ用に展開したデータには exe が入らないため）。両方あるときは、使っていない方を削除して容量を空けられます。MV/MZ の exe はブラウザ部品入りのため Wine ではほとんど動かず、ブラウザで直接動かないときの最後の手段です"
+      "ツクール MV/MZ のゲームで、起動方法（ブラウザで直接 / Wine）を選べるように。Wine にするときは元の ZIP かフォルダを選び直します（ブラウザ用に展開したデータには exe が入らないため）。両方あるときは、使っていない方を削除して容量を空けられます。MV/MZ の exe はブラウザ部品入りのため Wine ではほとんど動かず、ブラウザで直接動かないときの最後の手段です",
+      "サイトの更新がすぐ反映されるように（html・js などを毎回サーバーで更新確認。大きなエンジン・Wine のファイルは従来どおり保存分を使用）"
     ],
     "items_en": [
-      "RPG Maker MV/MZ games can now choose how to run: directly in the browser or with Wine. For Wine you choose the original ZIP or folder again (the data unpacked for the browser has no exe). When both exist, the unused one can be deleted to free space. The exe of MV/MZ games embeds a browser engine and rarely runs under Wine, so it is a last resort when the game does not run directly in the browser"
+      "RPG Maker MV/MZ games can now choose how to run: directly in the browser or with Wine. For Wine you choose the original ZIP or folder again (the data unpacked for the browser has no exe). When both exist, the unused one can be deleted to free space. The exe of MV/MZ games embeds a browser engine and rarely runs under Wine, so it is a last resort when the game does not run directly in the browser",
+      "Site updates now show up right away (html, js etc. are revalidated on every load; the large engine and Wine files still use the stored copy)"
     ]
   },
   {
