@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-11-29 (2)",
+    "items": [
+      "以前に追加したツクール MV/MZ のゲームで「起動方法」の選択欄が出ない問題を修正"
+    ],
+    "items_en": [
+      "Fixed the \"Run as\" choice not appearing for RPG Maker MV/MZ games added with an older version"
+    ]
+  },
+  {
     "date": "2026-11-29",
     "items": [
       "ツクール MV/MZ のゲームで、起動方法（ブラウザで直接 / Wine）を選べるように。Wine にするときは元の ZIP かフォルダを選び直します（ブラウザ用に展開したデータには exe が入らないため）。両方あるときは、使っていない方を削除して容量を空けられます。MV/MZ の exe はブラウザ部品入りのため Wine ではほとんど動かず、ブラウザで直接動かないときの最後の手段です",

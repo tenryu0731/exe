@@ -486,8 +486,10 @@ function renderCard(g) {
   };
   if (g.kind && g.kind.v === KIND_VERSION) showKind(g.kind);
   else if (html5) {
+    // 種類の記録が古い形式（以前に追加したゲーム）でも、起動方法は選べるようにする
     kindEl.className = "kind";
     kindEl.textContent = t("lib.kind", { name: "HTML5" });
+    if (!convertBox.firstChild) convertBox.appendChild(runModeControls(g, g.kind || {}));
   } else {
     kindEl.className = "kind";
     kindEl.textContent = t("lib.kindChecking");
