@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-11-29",
+    "items": [
+      "ツクール MV/MZ のゲームで、起動方法（ブラウザで直接 / Wine）を選べるように。Wine にするときは元の ZIP かフォルダを選び直します（ブラウザ用に展開したデータには exe が入らないため）。両方あるときは、使っていない方を削除して容量を空けられます。MV/MZ の exe はブラウザ部品入りのため Wine ではほとんど動かず、ブラウザで直接動かないときの最後の手段です"
+    ],
+    "items_en": [
+      "RPG Maker MV/MZ games can now choose how to run: directly in the browser or with Wine. For Wine you choose the original ZIP or folder again (the data unpacked for the browser has no exe). When both exist, the unused one can be deleted to free space. The exe of MV/MZ games embeds a browser engine and rarely runs under Wine, so it is a last resort when the game does not run directly in the browser"
+    ]
+  },
+  {
     "date": "2026-11-03",
     "items": [
       "大きなゲーム（1GB 前後）で、読み込み中に ZIP と同じ大きさのメモリを二重に使い、ブラウザがメモリ不足で落ちることがあったのを軽減（読み込みをメモリ 1 回分で行うエンジンに更新）。これで足りない端末では、ゲームを小さくする必要があります"

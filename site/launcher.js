@@ -482,7 +482,7 @@ function renderCard(g) {
   const showKind = (k) => {
     kindEl.className = "kind kind-" + k.verdict;
     kindEl.textContent = kindText(k);
-    if (!html5 && k.html5Root !== undefined && !convertBox.firstChild) convertBox.appendChild(convertControls(g, k));
+    if (k.html5Root !== undefined && !convertBox.firstChild) convertBox.appendChild(runModeControls(g, k));
   };
   if (g.kind && g.kind.v === KIND_VERSION) showKind(g.kind);
   else if (html5) {
@@ -571,32 +571,128 @@ function renderCard(g) {
   return card;
 }
 
-// Wine 用に追加済みの MV/MZ を、ブラウザで直接遊べる形式へ変換する
-function convertControls(g, k) {
+// ---------- ツクール MV/MZ：起動方法（ブラウザで直接 / Wine） ----------
+// ブラウザで直接動かすには展開したファイル（Cache Storage）、Wine で動かすには元のゲーム（ZIP）が要る。
+// 片方しか持っていないときは、切り替えるときに作る（Wine 用は元のゲームを選び直してもらう）。両方持っているときは
+// 使っていない方を削除して容量を空けられる。保存状態は g.hasWine / g.hasHtml5（無ければ g.mode から決める）
+const hasWine = (g) => (g.hasWine !== undefined ? g.hasWine : g.mode === "wine");
+const hasHtml5 = (g) => (g.hasHtml5 !== undefined ? g.hasHtml5 : g.mode === "html5");
+
+// 元のゲーム（ZIP またはフォルダ）を Wine 用に保存する（addItems の Wine 側と同じ形式）
+async function storeWineCopy(g, items, onProgress) {
+  const single = items.length === 1 ? items[0].file : null;
+  let msg, names, label;
+  if (single) {
+    if (!/\.zip$/i.test(single.name)) throw new Error(t("err.notzip"));
+    const index = await readZipIndex(single);
+    names = index.entries.map((x) => x.name);
+    const bad = unsupportedEntry(index);
+    if (bad) throw new Error(t("err.method", { name: bad }));
+    if (index.needsRename && index.zip64) throw new Error(t("err.zip64"));
+    if (index.needsRename) {
+      const enc = new TextEncoder();
+      msg = { op: "rewrite", file: single, id: g.id, cd: index.cd,
+        entries: index.entries.map((x) => ({ cdPos: x.cdPos, localOffset: x.localOffset, utf8Name: enc.encode(x.name) })) };
+      label = "add.renaming";
+    } else {
+      msg = { op: "copy", file: single, id: g.id };
+      label = "add.saving";
+    }
+  } else {
+    names = items.map((x) => x.path);
+    msg = { op: "pack", id: g.id, entries: items.map((x) => ({ name: x.path, file: x.file })) };
+    label = "add.packing";
+  }
+  const targets = names.filter((n) => RUNNABLE.test(n) && !isJunkPath(n));
+  if (!targets.length) throw new Error(t("err.noexe"));
+  sortTargets(targets);
+  const size = await runWorker(msg, (done, total) => onProgress(label, done, total));
+  return { targets, size };
+}
+
+function runModeControls(g, k) {
   const box = document.createElement("div");
   const st = document.createElement("p");
   st.className = "status";
-  const btn = button("lib.convert", "primary", async () => {
-    btn.disabled = true;
-    try {
-      const file = await gameFile(g.id);
-      const index = await readZipIndex(file);
-      const size = await runWorker(html5Message(file, g.id, index, k.html5Root), (done, total) => {
-        st.textContent = t("lib.converting", { pct: pctOf(done, total), done: mb(done), total: mb(total) });
-      });
-      await removeGameFile(g.id); // Wine 用の ZIP はもう不要
-      updateMeta(g.id, { mode: "html5", size });
-      renderLibrary();
-    } catch (err) {
-      await removeHtml5(g.id);
-      st.className = "status err";
-      st.textContent = t("lib.convertFailed", { msg: err.message, free: await storageNote() });
-      btn.disabled = false;
+  const progress = (label, done, total) => { st.className = "status"; st.textContent = t(label, { pct: pctOf(done, total), done: mb(done), total: mb(total) }); };
+  const sizeFor = (to) => (to === "wine" ? g.wineSize : g.html5Size) || g.size;
+  const apply = (patch) => { updateMeta(g.id, patch); renderLibrary(); };
+  const field = selectField("lib.runMode", [["html5", t("lib.runHtml5")], ["wine", t("lib.runWine")]], g.mode, (to) => choose(to));
+  const sel = field.querySelector("select");
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = t("lib.runHint");
+  const need = document.createElement("div"); // Wine 用の元のゲームを選んでもらう
+  need.hidden = true;
+  box.append(field, hint, need, st);
+  box.style.marginTop = "10px";
+
+  const fail = async (err, cleanup) => {
+    if (cleanup) await cleanup();
+    st.className = "status err";
+    st.textContent = t("lib.convertFailed", { msg: err.message, free: await storageNote() });
+    sel.disabled = false;
+    sel.value = g.mode;
+  };
+
+  async function choose(to) {
+    if (to === g.mode) return;
+    st.textContent = "";
+    if (to === "wine" && !hasWine(g)) { askOriginal(); return; }
+    if (to === "html5" && !hasHtml5(g)) {
+      sel.disabled = true;
+      try {
+        const file = await gameFile(g.id);
+        const index = await readZipIndex(file);
+        const size = await runWorker(html5Message(file, g.id, index, k.html5Root), (done, total) => progress("lib.converting", done, total));
+        apply({ mode: "html5", hasHtml5: true, hasWine: true, html5Size: size, wineSize: g.wineSize || g.size, size });
+      } catch (err) { await fail(err, () => removeHtml5(g.id)); }
+      return;
     }
-  });
-  btn.style.width = "100%";
-  btn.style.marginTop = "10px";
-  box.append(btn, st);
+    apply({ mode: to, hasWine: hasWine(g), hasHtml5: hasHtml5(g), size: sizeFor(to) });
+  }
+
+  function askOriginal() {
+    need.hidden = false;
+    need.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = t("lib.needOriginal");
+    const row = document.createElement("div");
+    row.className = "row";
+    const give = (folder) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      if (folder) { input.webkitdirectory = true; input.multiple = true; } else input.accept = ".zip,application/zip";
+      input.addEventListener("change", async () => {
+        const items = itemsFromFileList(input.files);
+        if (!items.length) return;
+        need.hidden = true;
+        sel.disabled = true;
+        try {
+          const { targets, size } = await storeWineCopy(g, items, progress);
+          apply({ mode: "wine", hasWine: true, hasHtml5: hasHtml5(g), exes: targets, exe: targets.includes(g.exe) ? g.exe : targets[0],
+            wineSize: size, html5Size: g.html5Size || g.size, size });
+        } catch (err) { await fail(err, () => removeGameFile(g.id)); }
+      });
+      input.click();
+    };
+    const cancel = button("lib.cancel", "", () => { need.hidden = true; sel.value = g.mode; });
+    row.append(button("lib.pickZip", "", () => give(false)));
+    if ("webkitdirectory" in document.createElement("input")) row.append(button("lib.pickFolder", "", () => give(true)));
+    row.append(cancel);
+    need.append(p, row);
+  }
+
+  if (hasWine(g) && hasHtml5(g)) { // 両方ある：使っていない方を消して容量を空けられる
+    const drop = button("lib.dropOther", "", async () => {
+      if (!confirm(t("lib.dropOtherConfirm"))) return;
+      if (g.mode === "html5") { await removeGameFile(g.id); apply({ hasWine: false, hasHtml5: true }); }
+      else { await removeHtml5(g.id); apply({ hasWine: true, hasHtml5: false }); }
+    });
+    drop.style.marginTop = "6px";
+    box.append(drop);
+  }
   return box;
 }
 
