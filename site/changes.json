@@ -1,5 +1,16 @@
 [
   {
+    "date": "2026-12-20",
+    "items": [
+      "ツクール MV/MZ に「省メモリで表示」を追加（ゲームごとに選択）。大きなアニメーション画像を、全フレームを一度に展開せず、再生に必要な分だけ展開します。白くなって落ちるスマホ向け。PC での動作は従来どおりで、画像の見た目は同じです（4 つの CG の全フレームを元の処理と比べて一致を確認）",
+      "動作を PC で測定：大きな CG の読み込み中のメモリ（JS ヒープ）が約 2.9 GB から約 0.6〜0.7 GB に抑えられました。アニメーションは、スマホでは処理が追いつかずコマ落ちする可能性があります"
+    ],
+    "items_en": [
+      "RPG Maker MV/MZ: new \"Low-memory display\" option per game. Big animated images are decoded only as needed instead of all frames at once, for phones that go white and crash. On PC the look is the same (all frames of four CG checked against the original)",
+      "Measured on PC: JS heap while loading a big CG fell from about 2.9 GB to about 0.6–0.7 GB. Animations may stutter on phones, where decoding can fall behind"
+    ]
+  },
+  {
     "date": "2026-11-29 (2)",
     "items": [
       "以前に追加したツクール MV/MZ のゲームで「起動方法」の選択欄が出ない問題を修正"

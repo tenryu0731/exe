@@ -158,6 +158,10 @@ async function serveFilesystem() {
 
 // ---------- HTML5 ゲーム（RPGツクールMV/MZ）の配信 ----------
 const HTML5_CACHE = "exe-html5-v1";
+// 省メモリ表示の印（中身は空。ランチャーの設定で作る・消す）
+function lowMemMarkerUrl(id) {
+  return self.registration.scope + "play/" + encodeURIComponent(id) + "/.exe-lowmem";
+}
 const indexMemo = new Map();
 
 function canonUrl(id, rel) {
@@ -218,7 +222,7 @@ function injectIntoIndex(html, id) {
     "var S=window.StorageManager;return typeof id==='number'&&id>0&&!!(S&&S.exists&&S.webStorageKey&&S.exists(id));};" +
     "var a=D.isAnySavefileExists;if(a&&D.maxSavefiles)D.isAnySavefileExists=function(){if(a.call(this))return true;" +
     "for(var i=1;i<=this.maxSavefiles();i++)if(this.isThisGameFile(i))return true;return false;};});" +
-    "})();</script><script src=\"../../play-audio.js\"></script><script src=\"../../vkeys.js\"></script><script src=\"../../play-pad.js\"></script>";
+    "})();</script><script src=\"../../apng-lazy.js\"></script><script src=\"../../play-audio.js\"></script><script src=\"../../vkeys.js\"></script><script src=\"../../play-pad.js\"></script>";
   // ツクールの index.html は <meta name="viewport" content="user-scalable=no"> で、スマホでは約 980px 幅で描いて縮小される。
   // ゲーム画面は窓の大きさに合わせて拡大されるので端末の幅に合わせ、画面上のキーボードが小さくならないようにする
   const vp = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">';
@@ -236,6 +240,16 @@ async function servePlay(request, id, rawRel) {
   if (!found) return new Response("not found: " + rel, { status: 404 });
   const res = await cache.match(canonUrl(id, found));
   if (!res) return new Response("not found: " + rel, { status: 404 });
+  // 省メモリ表示（ゲームごとの設定。印 play/<id>/.exe-lowmem がある）：大きいアニメーション PNG を 1 フレームずつ展開する
+  if (found === "js/plugins/PixiApngAndGif.js" && await cache.match(lowMemMarkerUrl(id))) {
+    const text = await res.text();
+    const hook = "t.prototype.apngResourceToTextures=function(e){";
+    if (text.includes(hook)) {
+      const patched = text.replace(hook, hook + "if(window.ExeApngLazy){var __lz=window.ExeApngLazy.resourceToTextures(e,PIXI);if(__lz)return __lz;}");
+      return new Response(patched, { headers: { "Content-Type": "text/javascript; charset=utf-8" } });
+    }
+    return new Response(text, { headers: { "Content-Type": "text/javascript; charset=utf-8" } });
+  }
   const type = res.headers.get("Content-Type") || "application/octet-stream";
 
   if (found.toLowerCase() === "index.html") {

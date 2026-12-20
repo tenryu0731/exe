@@ -569,8 +569,39 @@ function renderCard(g) {
     saveMeta(loadMeta().filter((x) => x.id !== g.id));
     renderLibrary();
   }));
+  if (html5) card.appendChild(lowMemBox(g));
   card.append(row, dlStatus);
   return card;
+}
+
+// ---------- 省メモリで表示（ツクール MV/MZ の大きなアニメーション向け） ----------
+// 印 play/<id>/.exe-lowmem があると、sw.js がアニメーション PNG の読み込みを 1 フレームずつの方式（apng-lazy.js）に差し替える
+async function setLowMem(g, on) {
+  const url = new URL("play/" + encodeURIComponent(g.id) + "/.exe-lowmem", location.href).href;
+  const cache = await caches.open(HTML5_CACHE);
+  if (on) await cache.put(url, new Response("", { headers: { "Content-Type": "text/plain" } }));
+  else await cache.delete(url);
+  updateMeta(g.id, { lowmem: on });
+}
+function lowMemBox(g) {
+  const box = document.createElement("div");
+  box.style.marginTop = "8px";
+  const lab = document.createElement("label");
+  lab.className = "field";
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = !!g.lowmem;
+  cb.addEventListener("change", async () => {
+    cb.disabled = true;
+    try { await setLowMem(g, cb.checked); } catch (err) { cb.checked = !cb.checked; }
+    cb.disabled = false;
+  });
+  lab.append(cb, document.createTextNode(" " + t("lib.lowMem")));
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = t("lib.lowMemHint");
+  box.append(lab, hint);
+  return box;
 }
 
 // ---------- ツクール MV/MZ：起動方法（ブラウザで直接 / Wine） ----------
